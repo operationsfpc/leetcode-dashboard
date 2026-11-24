@@ -86,28 +86,22 @@ export async function initApp() {
   return initPromise;
 }
 
-// Check if file is being executed directly in Node
-const currentFilePath = fileURLToPath(import.meta.url);
-const isDirectRun = process.argv[1] && (
-  path.resolve(process.argv[1]) === path.resolve(currentFilePath) ||
-  process.argv[1].endsWith('server.js')
-);
-
-if (isDirectRun && !process.env.VERCEL) {
-  try {
-    await initApp();
-    app.listen(config.port, () => {
-      console.log(`\n  LeetCode Admin Dashboard`);
-      console.log(`  → http://localhost:${config.port}`);
-      console.log(`  mode: ${config.mock ? 'MOCK (fake data)' : 'LIVE (scraping leetcode.com)'}`);
-      console.log(`  admin auth: ${config.adminPassword ? 'ON (password required)' : 'OFF — set ADMIN_PASSWORD to protect the admin dashboard'}`);
-      startScheduler();
+if (!process.env.VERCEL) {
+  initApp()
+    .then(() => {
+      app.listen(config.port, () => {
+        console.log(`\n  LeetCode Admin Dashboard`);
+        console.log(`  → http://localhost:${config.port}`);
+        console.log(`  mode: ${config.mock ? 'MOCK (fake data)' : 'LIVE (scraping leetcode.com)'}`);
+        console.log(`  admin auth: ${config.adminPassword ? 'ON (password required)' : 'OFF — set ADMIN_PASSWORD to protect the admin dashboard'}`);
+        startScheduler();
+      });
+    })
+    .catch((e) => {
+      console.error(`\n[startup] Data layer failed to initialize:\n  ${e.message}\n`);
+      console.error('  Check DB_DRIVER and your SUPABASE_* env vars (see README / .env.example).');
+      process.exit(1);
     });
-  } catch (e) {
-    console.error(`\n[startup] Data layer failed to initialize:\n  ${e.message}\n`);
-    console.error('  Check DB_DRIVER and your SUPABASE_* env vars (see README / .env.example).');
-    process.exit(1);
-  }
 }
 
 export default app;
