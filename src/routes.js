@@ -489,10 +489,30 @@ router.post('/view/:token/students', h(async (req, res) => {
 
 // Existing batches / departments / campuses for a college — used to populate
 // the student self-register dropdowns. Non-sensitive metadata, no code needed.
+const optionsCache = new Map();
+const practiceCountCache = new Map();
+const META_TTL_MS = 20000;
+
+async function cachedFilterOptions(collegeId) {
+  const hit = optionsCache.get(collegeId);
+  if (hit && Date.now() - hit.at < META_TTL_MS) return hit.data;
+  const data = await store.getFilterOptions(collegeId);
+  optionsCache.set(collegeId, { at: Date.now(), data });
+  return data;
+}
+
+async function cachedPracticeCount(collegeId) {
+  const hit = practiceCountCache.get(collegeId);
+  if (hit && Date.now() - hit.at < META_TTL_MS) return hit.data;
+  const data = await store.countPracticeProblems(collegeId);
+  practiceCountCache.set(collegeId, { at: Date.now(), data });
+  return data;
+}
+
 router.get('/colleges/:id/options', h(async (req, res) => {
   const c = await store.getCollege(Number(req.params.id));
   if (!c) return res.status(404).json({ error: 'college not found' });
-  res.json(await store.getFilterOptions(c.id));
+  res.json(await cachedFilterOptions(c.id));
 }));
 
 // ---- Student side (gated by college access code) ----------------------------
@@ -720,10 +740,10 @@ router.get('/colleges/:id/dashboard', h(async (req, res) => {
   // The monthly chart is fetched separately (its own cached endpoint) so the
   // students table never waits on that heavy college-wide aggregate.
   const [practiceTotal, pageData, totals, filters] = await Promise.all([
-    store.countPracticeProblems(collegeId),
+    cachedPracticeCount(collegeId),
     store.getStudentsPage(collegeId, f),
     store.getCollegeTotals(collegeId, f),
-    light ? Promise.resolve(null) : store.getFilterOptions(collegeId),
+    light ? Promise.resolve(null) : cachedFilterOptions(collegeId),
   ]);
   const { rows, total, offset } = pageData;
 
